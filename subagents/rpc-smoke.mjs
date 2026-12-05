@@ -39,6 +39,7 @@ await mkdir(root, { recursive: true });
 for (const { enabled, workflows, reverse, scenario, compat } of [
   { enabled: false, workflows: false, reverse: false, scenario: "" },
   { enabled: true, workflows: false, reverse: false, scenario: "" },
+  { enabled: true, workflows: false, reverse: false, scenario: "MANAGED" },
   {
     enabled: true,
     workflows: false,
@@ -155,7 +156,13 @@ for (const { enabled, workflows, reverse, scenario, compat } of [
   ];
   await writeFile(
     join(agentDir, "settings.json"),
-    JSON.stringify({ extensions: paths, skills: [], quietStartup: true }),
+    JSON.stringify({
+      ...(scenario === "MANAGED"
+        ? { packages: [packageDir, dirname(adapter)], extensions: [paths[0]] }
+        : { extensions: paths }),
+      skills: [],
+      quietStartup: true,
+    }),
   );
   await writeFile(
     join(agentDir, "subagents.json"),
@@ -386,6 +393,14 @@ for (const { enabled, workflows, reverse, scenario, compat } of [
         0,
         "workflow-owned children are not advertised as top-level agents",
       );
+      assert.equal(
+        observed.ownedStarts.length,
+        manifest.version === "0.26.3" ? 4 : 0,
+      );
+      for (const owned of observed.ownedStarts) {
+        assert.equal(owned.workflowId, taskId);
+        assert.equal(owned.parentAgentId, undefined);
+      }
       assert.equal(observed.running, false);
       assert.equal(
         events.filter(
@@ -631,6 +646,30 @@ for (const { enabled, workflows, reverse, scenario, compat } of [
       );
     }
     assert.equal(settled.running, false);
+    if (scenario === "MANAGED") {
+      const expected =
+        "Fixture child is inspecting auth.ts. Fixture child verified deterministic output.";
+      assert.equal(end.result.content.length, 1);
+      assert.equal(end.result.content[0].type, "text");
+      const terminalText = end.result.content[0].text;
+      assert.match(terminalText, /^Agent completed in [^\n]+\.\n\n/);
+      assert.equal(
+        terminalText.slice(terminalText.indexOf("\n\n") + 2),
+        expected,
+      );
+      assert.equal(
+        end.result.details.results[0].messages[0].content[0].text,
+        terminalText,
+      );
+      assert.equal(end.result.details.results[0].stopReason, "stop");
+      assert.equal(settled.childStreams, 1);
+      assert.equal(settled.startedIds.length, 1);
+      assert.deepEqual(
+        settled.ownedStarts,
+        [],
+        "no nested or workflow child was started",
+      );
+    }
     if (!failure || redacted) {
       assert.deepEqual(stats.tokens, {
         input: 11,

@@ -2,6 +2,7 @@
 export const REVIEWED_SUBAGENTS_VERSIONS: readonly string[] = [
   "0.22.0",
   "0.23.0",
+  "0.26.3",
 ];
 
 export function isReviewedSubagentsVersion(

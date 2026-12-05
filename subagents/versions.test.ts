@@ -5,6 +5,20 @@ import test from "node:test";
 import { isPinnedSubagentsSource } from "./index.ts";
 import { isReviewedSubagentsVersion } from "./versions.ts";
 
+test("reviewed releases are exact and retain earlier supported versions", () => {
+  for (const version of ["0.22.0", "0.23.0", "0.26.3"])
+    assert.equal(isReviewedSubagentsVersion(version), true);
+  for (const version of [
+    undefined,
+    "0.24.0",
+    "0.26.2",
+    "0.26.4",
+    "^0.26.3",
+    "0.26.3-beta.1",
+  ])
+    assert.equal(isReviewedSubagentsVersion(version), false);
+});
+
 test("the development dependency upgrade has been reviewed for adapter compatibility", () => {
   const manifest = JSON.parse(
     readFileSync(new URL("../package.json", import.meta.url), "utf8"),

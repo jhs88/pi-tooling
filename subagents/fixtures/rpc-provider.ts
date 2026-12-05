@@ -13,6 +13,11 @@ export default function fixtureProvider(pi: ExtensionAPI): void {
   const hookParents: { name: string; parentToolCallId?: string }[] = [];
   const resultTransforms: { name: string; sawSecret: boolean }[] = [];
   const startedIds = new Set<string>();
+  const ownedStarts: {
+    id: string;
+    parentAgentId?: unknown;
+    workflowId?: unknown;
+  }[] = [];
   let childStreams = 0;
   let parentDeclarations: string[] = [];
   pi.events.on("subagents:started", (data: unknown) => {
@@ -21,8 +26,19 @@ export default function fixtureProvider(pi: ExtensionAPI): void {
       typeof data === "object" &&
       "id" in data &&
       typeof data.id === "string"
-    )
-      startedIds.add(data.id);
+    ) {
+      if (
+        ("parentAgentId" in data && data.parentAgentId) ||
+        ("workflowId" in data && data.workflowId)
+      )
+        ownedStarts.push({
+          id: data.id,
+          parentAgentId:
+            "parentAgentId" in data ? data.parentAgentId : undefined,
+          workflowId: "workflowId" in data ? data.workflowId : undefined,
+        });
+      else startedIds.add(data.id);
+    }
   });
   pi.on("tool_call", (event) => {
     hookCalls.push(event.toolName);
@@ -330,6 +346,7 @@ export default function fixtureProvider(pi: ExtensionAPI): void {
             hookParents: [...hookParents],
             resultTransforms: [...resultTransforms],
             startedIds: [...startedIds],
+            ownedStarts: [...ownedStarts],
             childStreams,
             parentDeclarations,
             active: pi.getActiveTools(),

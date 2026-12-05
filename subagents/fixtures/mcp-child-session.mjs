@@ -111,11 +111,27 @@ async function main() {
     credentials: new ai.InMemoryCredentialStore(),
     allowModelNetwork: false,
   });
-  const model = runtime.getModel("anthropic", "claude-sonnet-4-5");
-  assert.ok(
-    model,
-    "local model catalog entry must exist; it will never be called",
-  );
+  runtime.registerProvider("compat-fixture", {
+    api: "compat-fixture-api",
+    apiKey: "non-secret-fixture",
+    baseUrl: "http://127.0.0.1:1/never-called",
+    models: [
+      {
+        id: "never-called",
+        name: "Native MCP fixture, no inference",
+        reasoning: false,
+        input: ["text"],
+        contextWindow: 100000,
+        maxTokens: 1000,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
+    ],
+    streamSimple() {
+      throw new Error("Native MCP fixture must never request a model");
+    },
+  });
+  const model = runtime.getModel("compat-fixture", "never-called");
+  assert.ok(model, "local fixture model must exist; it will never be called");
   const registry = { runtime, find: () => model, getAvailable: () => [model] };
   const sentinel = new Error("STOP_BEFORE_PROMPT");
   const activities = [];
@@ -258,7 +274,7 @@ async function main() {
         await readFile(join(packageDir, "package.json"), "utf8"),
       );
       assert.ok(
-        ["0.22.0", "0.23.0"].includes(manifest.version),
+        ["0.22.0", "0.23.0", "0.26.3"].includes(manifest.version),
         "fixture must use a reviewed upstream release",
       );
       // Upstream 0.22 diagnoses invalid plain MCP names but retains them in

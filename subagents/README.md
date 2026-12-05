@@ -2,7 +2,7 @@
 
 This layer is enabled by default on supported hosts. Pi and T3 need no opt-in environment variable. Set `PI_TOOLING_SUBAGENTS_COMPAT=0` to disable it and restart Pi after changing the switch. An explicit `1` remains supported; other explicitly set values, including `true` and an empty string, disable it as before. Both alias-name and original-name permission hooks run through Pi's supported tool pipeline. Existing original-name rules still apply; an alias does not bypass an original deny rule.
 
-Supported third-party packages: `@tintinweb/pi-subagents@0.22.0` and `0.23.0`. The minimum Pi version is 1.1.0; development checks use Pi 1.5.2. The adapters require public `ToolDefinition.prepareLoadout` with registered/callable tool inventories and `ExtensionToolContext.executeTool`. Pi 0.83.0 has only tool metadata in `getAllTools()` and cannot enable these adapters. On an unsupported host, an absent dependency, an unsupported dependency version, or an unavailable original executor, the original tools remain available and the affected aliases are inactive.
+Supported third-party packages: `@tintinweb/pi-subagents@0.22.0`, `0.23.0`, and `0.26.3`. The minimum Pi version is 1.1.0; development checks use Pi 1.5.2. The 0.26.3 upgrade also has deterministic CLI RPC verification on Pi 1.8.0. The adapters require public `ToolDefinition.prepareLoadout` with registered/callable tool inventories and `ExtensionToolContext.executeTool`. Pi 0.83.0 has only tool metadata in `getAllTools()` and cannot enable these adapters. On an unsupported host, an absent dependency, an unsupported dependency version, or an unavailable original executor, the original tools remain available and the affected aliases are inactive.
 
 ## T3 native delegation
 
@@ -61,6 +61,14 @@ The foreground contract is unchanged. Joined background children still use the t
 For detached upstream calls, `smart` no longer waits for siblings. A busy parent receives completions at its next tool-batch boundary; an idle parent receives them after a short hold. `group` batches by parent turn. Pending completions survive an interrupted parent turn. Ctrl+B can turn an upstream foreground call into background execution; the wrapper joins its returned child instead of treating the receipt as a finished child.
 
 Installed packages may now contribute agents and workflow scripts by default. Set `packageAgents: false` and `packageWorkflows: false` in `subagents.json` to retain a locally curated roster. These settings do not disable the ordinary agents defined in global or project directories.
+
+## Upstream 0.26.3 behavior
+
+The adapter still uses the original tool pipeline, targeted records, and consume channel. Upstream 0.26.2 expanded lifecycle events to nested and workflow children, identified by `parentAgentId` or `workflowId`. Those events are not additional top-level children. Its stop RPC can now wait up to five seconds for settlement; the adapter does not wait on that reply and still awaits its exact child run.
+
+Upstream 0.26.3 waits for background work in print/JSON mode and SDK hosts bound without a mode. `headlessWaitMinutes` defaults to no time limit. A child also waits for its own background nested children. Workflows remain explicitly requested and upstream-owned; workflow schemas now use strict draft-07 validation.
+
+Since 0.25.0, upstream’s built-in `general-purpose` agent allows nested delegation. The adapter does not add that permission or a second limiter. Use a curated agent definition without `allowed_subagents`, or upstream’s `maxSubagentDepth: 1`, when nesting must be disabled. Standalone A2A orchestration restrictions and verified T3 native precedence remain independent.
 
 ## Roll back
 
