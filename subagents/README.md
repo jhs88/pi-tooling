@@ -2,7 +2,7 @@
 
 This layer is enabled by default on supported hosts. Pi and T3 need no opt-in environment variable. Set `PI_TOOLING_SUBAGENTS_COMPAT=0` to disable it and restart Pi after changing the switch. An explicit `1` remains supported; other explicitly set values, including `true` and an empty string, disable it as before. Both alias-name and original-name permission hooks run through Pi's supported tool pipeline. Existing original-name rules still apply; an alias does not bypass an original deny rule.
 
-Supported third-party packages: `@tintinweb/pi-subagents@0.22.0`, `0.23.0`, and `0.26.3`. The minimum Pi version is 1.1.0; development checks use Pi 1.5.2. The 0.26.3 upgrade also has deterministic CLI RPC verification on Pi 1.8.0. The adapters require public `ToolDefinition.prepareLoadout` with registered/callable tool inventories and `ExtensionToolContext.executeTool`. Pi 0.83.0 has only tool metadata in `getAllTools()` and cannot enable these adapters. On an unsupported host, an absent dependency, an unsupported dependency version, or an unavailable original executor, the original tools remain available and the affected aliases are inactive.
+The only supported third-party release is exact `@tintinweb/pi-subagents@0.26.3`. Other versions keep their original tools but do not receive this adapter. The minimum Pi version is 1.1.0; development checks use Pi 1.5.2. The 0.26.3 upgrade also has deterministic CLI RPC verification on Pi 1.8.0. The adapters require public `ToolDefinition.prepareLoadout` with registered/callable tool inventories and `ExtensionToolContext.executeTool`. Pi 0.83.0 has only tool metadata in `getAllTools()` and cannot enable these adapters. On an unsupported host, an absent dependency, an unsupported dependency version, or an unavailable original executor, the original tools remain available and the affected aliases are inactive.
 
 ## T3 native delegation
 
@@ -40,7 +40,7 @@ Original tools stay active and callable. `prepareLoadout.hiddenDeclarations` hid
 
 Eligibility uses registered originals independently of their active state. Disabling an original withdraws its alias. Re-enabling it restores the alias at the next agent start without reload, including when every alias was withdrawn. Current pinned-source metadata, original-schema identity, alias ownership and result-reader availability are still required.
 
-## Legacy foreground progress contract and limits
+## Standalone foreground progress contract and limits
 
 T3's PiAdapterV2 at source commit `0678e4e23d8675ef88f9ac08e1ae90cfe7d6ef2e` recognizes the exact tool name `subagent`. Pi forwards `onUpdate` as `tool_execution_update.partialResult` and the returned value as `tool_execution_end.result`.
 
@@ -54,7 +54,7 @@ Final-result redaction is not streaming redaction. Pi emits original activity up
 
 The dependency's cross-extension RPC is an in-process `pi.events` bus, not Pi's stdin/stdout RPC protocol. Its spawn API strips internal fields, overwrites activity callbacks, and cannot express the complete original tool contract. The adapters therefore use Pi's supported `ctx.executeTool` API, not the bus spawn API or raw executors. The bus is used only for targeted stop and consumption; the pinned manager registry supplies targeted records. A broken consume listener can prevent notification suppression, but cannot skip targeted abort or subscription cleanup.
 
-## Upstream 0.22 behavior
+## Completion delivery and package discovery
 
 The foreground contract is unchanged. Joined background children still use the targeted consume channel, now canceling queued completion notifications before delivery. Real RPC tests verify that joins and cancellation do not produce a second completion notification, and that usage is counted once.
 
@@ -76,8 +76,8 @@ Set `PI_TOOLING_SUBAGENTS_COMPAT=0` and restart the Pi process and T3 backend. I
 
 ## Verify upstream upgrades
 
-Dependabot is configured to open weekly upgrade PRs for the separate upstream package. Review its release changes before adding an exact version to `subagents/versions.ts`; unreviewed upgrades fail the dependency guard instead of silently disabling aliases.
+Dependabot is configured to open weekly upgrade PRs for the separate upstream package. Review release changes before replacing the exact version in `subagents/versions.ts`; unreviewed upgrades fail the dependency guard instead of silently disabling aliases. Do not retain positive compatibility lanes for older releases.
 
 Run `npm run verify:subagents` after installing the candidate development dependency. It exercises the existing SDK, T3 routing, permission, redaction, cancellation, workflow, native MCP, and real CLI RPC checks without model inference. Run `npm run verify` for the complete repository checks.
 
-CI repeats the compatibility checks against every reviewed version. Update the live Pi installation separately after the upgrade passes review and verification.
+CI derives its single compatibility lane from the exact supported release and verifies 0.26.3 only. Consumer rollout must separately couple an immutable matching tested Pi Tooling pin with exact `@tintinweb/pi-subagents@0.26.3` and prove its non-recursion and fallback policy before any live update.

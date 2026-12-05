@@ -6,7 +6,7 @@ Accepted by the owner. Supersedes ADR 0001.
 
 ## Decision
 
-Use the separately installed `@tintinweb/pi-subagents@0.22.0` workflow engine and native MCP initialization. Remove Pi Tooling's duplicate workflow implementation, sandbox, dashboard, source patch, patch command, and legacy patch fixture dependency.
+Use the separately installed `@tintinweb/pi-subagents` workflow engine and native MCP initialization. The adapter supports only the exact release in [subagents/versions.ts](../../subagents/versions.ts), currently 0.26.3. Remove Pi Tooling's duplicate workflow implementation, sandbox, dashboard, source patch, patch command, and legacy patch fixture dependency.
 
 Retain the T3 compatibility adapter and its `subagent_workflow` alias. Keep file search, Firecrawl, user questions, background terminals, and A2A. Retain a model-free native MCP integration test against unmodified upstream.
 

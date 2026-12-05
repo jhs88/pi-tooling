@@ -14,10 +14,7 @@ import { Type, type TSchema } from "typebox";
 import register, { TOOL_ALIASES } from "./index.ts";
 import { readResult, type ToolResult } from "./visible.ts";
 import { T3_NATIVE_TOOLS } from "./t3.ts";
-import {
-  isReviewedSubagentsVersion,
-  REVIEWED_SUBAGENTS_VERSIONS,
-} from "./versions.ts";
+import { REVIEWED_SUBAGENTS_VERSIONS } from "./versions.ts";
 
 const usage = {
   input: 0,
@@ -55,7 +52,7 @@ function host({
   modern = true,
   callable = true,
   workflow = true,
-  version = "0.22.0",
+  version = "0.26.3",
   originalsFirst = true,
   collision = "",
   deny = "",
@@ -285,7 +282,7 @@ function host({
 }
 
 test("verified T3 sessions expose native delegation instead of private Pi children", () => {
-  const h = host({ t3: "verified", version: "0.23.0" });
+  const h = host({ t3: "verified" });
   try {
     h.handlers.get("session_start")!();
     assert.deepEqual(h.declared().sort(), [...T3_NATIVE_TOOLS].sort());
@@ -607,29 +604,22 @@ test("unavailable original executor leaves its declaration visible, other aliase
   }
 });
 
-for (const version of [
-  "0.19.0",
-  "0.20.0",
-  "0.21.0",
-  ...REVIEWED_SUBAGENTS_VERSIONS,
-  "999.0.0",
-])
-  test(`unreviewed or lost metadata never hides originals, initial ${version}`, () => {
-    const h = host({ version });
-    try {
-      h.handlers.get("session_start")!();
-      if (!isReviewedSubagentsVersion(version))
-        assert.deepEqual(h.declared().sort(), Object.keys(TOOL_ALIASES).sort());
-      writeFileSync(
-        join(h.directory, "package.json"),
-        JSON.stringify({ name: "@tintinweb/pi-subagents", version: "0.20.0" }),
-      );
-      h.handlers.get("before_agent_start")!();
-      assert.deepEqual(h.declared().sort(), Object.keys(TOOL_ALIASES).sort());
-    } finally {
-      h.close();
-    }
-  });
+test("unsupported release withdraws aliases and preserves original tools", () => {
+  const h = host();
+  try {
+    h.handlers.get("session_start")!();
+    assert.equal(h.declared().includes("subagent"), true);
+    writeFileSync(
+      join(h.directory, "package.json"),
+      JSON.stringify({ name: "@tintinweb/pi-subagents", version: "0.23.0" }),
+    );
+    h.handlers.get("before_agent_start")!();
+    assert.deepEqual(h.declared().sort(), Object.keys(TOOL_ALIASES).sort());
+    assert.deepEqual(h.active().sort(), Object.keys(TOOL_ALIASES).sort());
+  } finally {
+    h.close();
+  }
+});
 
 test("shutdown cancels foreground wrapper and clears eligibility", async () => {
   const h = host();

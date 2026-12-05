@@ -393,10 +393,7 @@ for (const { enabled, workflows, reverse, scenario, compat } of [
         0,
         "workflow-owned children are not advertised as top-level agents",
       );
-      assert.equal(
-        observed.ownedStarts.length,
-        manifest.version === "0.26.3" ? 4 : 0,
-      );
+      assert.equal(observed.ownedStarts.length, 4);
       for (const owned of observed.ownedStarts) {
         assert.equal(owned.workflowId, taskId);
         assert.equal(owned.parentAgentId, undefined);

@@ -12,7 +12,7 @@ When the three direct native delegation tools are callable and their provenance 
 
 Do not wrap native delegation, create another MCP client, manufacture thread IDs, duplicate progress cards, translate Pi agent policies into prose, or reimplement T3 task/result/cancellation handling. Native tools own their identity, bounded waits, pending approvals, and `next` instructions.
 
-Standalone Pi retains the upstream subagents engine and compatibility aliases. Review and accept 0.23.0 alongside 0.22.0 rather than admitting untested future versions. Pi 1.5.0 is the development baseline; host packages remain peers. The existing compatibility opt-out also disables native preference.
+Standalone Pi retains the upstream subagents engine and compatibility aliases. Accept only exact `@tintinweb/pi-subagents@0.26.3`, not older or untested future versions. Pi 1.5.2 is the development baseline; host packages remain peers. The existing compatibility opt-out also disables native preference.
 
 ## Consequences
 

@@ -4,9 +4,18 @@ import { createRequire } from "node:module";
 import { writeFile, mkdir, readFile, access } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
+import { isReviewedSubagentsVersion } from "../versions.ts";
 
 async function main() {
   const [packageDir, workspace, scenario] = process.argv.slice(2);
+  const manifest = JSON.parse(
+    await readFile(join(packageDir, "package.json"), "utf8"),
+  );
+  assert.equal(manifest.name, "@tintinweb/pi-subagents");
+  assert.ok(
+    isReviewedSubagentsVersion(manifest.version),
+    "fixture must use the exact reviewed upstream release",
+  );
   process.env.PI_CODING_AGENT_DIR = join(workspace, "agent");
   const require = createRequire(import.meta.url);
   const hostPath = fileURLToPath(
@@ -270,14 +279,7 @@ async function main() {
         ),
         "plain MCP name must be diagnosed as an invalid builtin",
       );
-      const manifest = JSON.parse(
-        await readFile(join(packageDir, "package.json"), "utf8"),
-      );
-      assert.ok(
-        ["0.22.0", "0.23.0", "0.26.3"].includes(manifest.version),
-        "fixture must use a reviewed upstream release",
-      );
-      // Upstream 0.22 diagnoses invalid plain MCP names but retains them in
+      // Upstream diagnoses invalid plain MCP names but retains them in
       // toolNames. This is not an enforcement boundary. Our agent definitions
       // use ext: selectors; retain this test to expose the upstream difference.
       assert.equal(

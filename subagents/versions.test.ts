@@ -3,11 +3,14 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { isPinnedSubagentsSource } from "./index.ts";
-import { isReviewedSubagentsVersion } from "./versions.ts";
+import {
+  isReviewedSubagentsVersion,
+  REVIEWED_SUBAGENTS_VERSIONS,
+} from "./versions.ts";
 
-test("reviewed releases are exact and retain earlier supported versions", () => {
-  for (const version of ["0.22.0", "0.23.0", "0.26.3"])
-    assert.equal(isReviewedSubagentsVersion(version), true);
+test("only the exact scoped 0.26.3 release is reviewed", () => {
+  assert.deepEqual(REVIEWED_SUBAGENTS_VERSIONS, ["0.26.3"]);
+  assert.equal(isReviewedSubagentsVersion("0.26.3"), true);
   for (const version of [
     undefined,
     "0.24.0",
