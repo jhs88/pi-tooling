@@ -60,7 +60,7 @@ An explicit self-hosted HTTP(S) endpoint is required. There is no Firecrawl Clou
 
 ## Subagents
 
-The [compatibility layer](subagents/README.md) supports `@tintinweb/pi-subagents` 0.22.0 and 0.23.0. Standalone Pi uses that package's tools, permission hooks, MCP support, and explicitly invoked workflows. Install it separately.
+The [compatibility layer](subagents/README.md) supports only exact `@tintinweb/pi-subagents@0.26.3`. Standalone Pi uses that package's tools, permission hooks, MCP support, and explicitly invoked workflows. Install it separately.
 
 In verified T3 Code sessions, the layer prefers T3's native delegation tools so child conversations can be opened in T3. Pi agent definitions and workflow scripts are not translated. Set `PI_TOOLING_SUBAGENTS_COMPAT=0` to disable the layer, including native preference. See the [compatibility guide](subagents/README.md) for tool names, permissions, and child isolation settings.
 

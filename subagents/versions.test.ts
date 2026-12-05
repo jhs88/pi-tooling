@@ -3,7 +3,24 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { isPinnedSubagentsSource } from "./index.ts";
-import { isReviewedSubagentsVersion } from "./versions.ts";
+import {
+  isReviewedSubagentsVersion,
+  REVIEWED_SUBAGENTS_VERSIONS,
+} from "./versions.ts";
+
+test("only the exact scoped 0.26.3 release is reviewed", () => {
+  assert.deepEqual(REVIEWED_SUBAGENTS_VERSIONS, ["0.26.3"]);
+  assert.equal(isReviewedSubagentsVersion("0.26.3"), true);
+  for (const version of [
+    undefined,
+    "0.24.0",
+    "0.26.2",
+    "0.26.4",
+    "^0.26.3",
+    "0.26.3-beta.1",
+  ])
+    assert.equal(isReviewedSubagentsVersion(version), false);
+});
 
 test("the development dependency upgrade has been reviewed for adapter compatibility", () => {
   const manifest = JSON.parse(

@@ -24,7 +24,7 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci --ignore-scripts
-      - name: Read reviewed subagent releases
+      - name: Read exact supported subagent release
         id: subagent-versions
         run: |
           node --experimental-strip-types --input-type=module -e 'import { REVIEWED_SUBAGENTS_VERSIONS } from "./subagents/versions.ts"; console.log(`versions=${JSON.stringify(REVIEWED_SUBAGENTS_VERSIONS)}`)' >> "$GITHUB_OUTPUT"
@@ -49,7 +49,7 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci --ignore-scripts
-      - name: Install reviewed upstream release
+      - name: Install exact supported upstream release
         env:
           SUBAGENT_VERSION: ${{ matrix.version }}
         run:
