@@ -30,7 +30,7 @@ for (const alias of Object.values(TOOL_ALIASES))
       await mkdir(pinnedRoot);
       await writeFile(
         join(pinnedRoot, "package.json"),
-        JSON.stringify({ name: "@tintinweb/pi-subagents", version: "0.26.3" }),
+        JSON.stringify({ name: "@tintinweb/pi-subagents", version: "0.27.0" }),
       );
       const originalPath = join(pinnedRoot, "index.ts");
       await writeFile(

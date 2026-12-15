@@ -2,7 +2,7 @@
 
 This layer is enabled by default on supported hosts. Pi and T3 need no opt-in environment variable. Set `PI_TOOLING_SUBAGENTS_COMPAT=0` to disable it and restart Pi after changing the switch. An explicit `1` remains supported; other explicitly set values, including `true` and an empty string, disable it as before. Both alias-name and original-name permission hooks run through Pi's supported tool pipeline. Existing original-name rules still apply; an alias does not bypass an original deny rule.
 
-The only supported third-party release is exact `@tintinweb/pi-subagents@0.26.3`. Other versions keep their original tools but do not receive this adapter. The minimum Pi version is 1.1.0; development checks use Pi 1.5.2. The 0.26.3 upgrade also has deterministic CLI RPC verification on Pi 1.8.0. The adapters require public `ToolDefinition.prepareLoadout` with registered/callable tool inventories and `ExtensionToolContext.executeTool`. Pi 0.83.0 has only tool metadata in `getAllTools()` and cannot enable these adapters. On an unsupported host, an absent dependency, an unsupported dependency version, or an unavailable original executor, the original tools remain available and the affected aliases are inactive.
+The only supported third-party release is exact `@tintinweb/pi-subagents@0.27.0`. Other versions keep their original tools but do not receive this adapter. The minimum Pi version is 1.1.0; development checks use Pi 1.5.2. The adapters require public `ToolDefinition.prepareLoadout` with registered/callable tool inventories and `ExtensionToolContext.executeTool`. Pi 0.83.0 has only tool metadata in `getAllTools()` and cannot enable these adapters. On an unsupported host, an absent dependency, an unsupported dependency version, or an unavailable original executor, the original tools remain available and the affected aliases are inactive.
 
 ## T3 native delegation
 
@@ -27,7 +27,7 @@ Use the native capabilities tool before selecting targets or execution modes. Fo
 
 The wrappers copy the live original parameter schemas and call originals through `ctx.executeTool(name, args, { signal, onUpdate })`. The returned `AgentToolCallOutcome.result` and `isError` are preserved, including denied, invalid and thrown-tool outcomes that resolve rather than reject. They do not reimplement model selection, agent discovery, resume, worktree isolation, result waiting, steering, usage reporting or workflow execution. Existing argument names remain unchanged. Human-facing schema descriptions use the enabled tool names.
 
-Final `subagent` content and T3 messages come only from the pipeline-returned `Agent` outcome, or from the pipeline-returned `get_subagent_result` outcome after a join. Result hooks own both content and details. The wrapper never restores private record output, error text, or receipt metadata after those hooks. The pinned result reader normally returns identity and status in text rather than details; a joined final therefore does not retain the background receipt's details.
+Final `subagent` content and T3 messages come only from the pipeline-returned `Agent` outcome, or from the pipeline-returned `get_subagent_result` outcome after a join. Result hooks own both content and details. The wrapper never restores private record output, error text, or receipt metadata after those hooks. The pinned result reader now returns `details.agentId` and `details.status` for live and saved records. A joined final uses only the reader's processed details, even when a hook removes those fields.
 
 There are two exceptions on the visible `subagent` tool:
 
@@ -62,7 +62,13 @@ For detached upstream calls, `smart` no longer waits for siblings. A busy parent
 
 Installed packages may now contribute agents and workflow scripts by default. Set `packageAgents: false` and `packageWorkflows: false` in `subagents.json` to retain a locally curated roster. These settings do not disable the ordinary agents defined in global or project directories.
 
-## Upstream 0.26.3 behavior
+## Upstream 0.27.0 behavior
+
+By default, a persisted child with a saved parent goes in `<parent session directory>/<parent session ID>/`. Pi skips it in `/resume`, `--continue`, and session ID lookup. Open it with `pi --session <path>` or use `subagent` with `resume` set to the agent ID. `sessionLayout: "flat"` restores the old layout for new files. Explicit agent session directories take precedence. Existing files stay put.
+
+After reload, upstream can reopen a saved child under the same ID and recover a workflow via `resumeFromRunId`. It reports interrupted background work on the next prompt without restarting it. Read the latest `subagents:record` or `subagents:workflow-run` entry per ID, not the first. Each workflow reloads agent definitions when it starts. Preflight the current definitions before running it.
+
+A child extension's `ctx.abort()` now fails the run. The foreground result shows any partial output after the error, subject to result hooks. Workflow `agent()` returns `null`; `agentError(label)` gives the reason. Parent cancellation remains a targeted stop.
 
 The adapter still uses the original tool pipeline, targeted records, and consume channel. Upstream 0.26.2 expanded lifecycle events to nested and workflow children, identified by `parentAgentId` or `workflowId`. Those events are not additional top-level children. Its stop RPC can now wait up to five seconds for settlement; the adapter does not wait on that reply and still awaits its exact child run.
 
@@ -78,6 +84,6 @@ Set `PI_TOOLING_SUBAGENTS_COMPAT=0` and restart the Pi process and T3 backend. I
 
 Dependabot is configured to open weekly upgrade PRs for the separate upstream package. Review release changes before replacing the exact version in `subagents/versions.ts`; unreviewed upgrades fail the dependency guard instead of silently disabling aliases. Do not retain positive compatibility lanes for older releases.
 
-Run `npm run verify:subagents` after installing the candidate development dependency. It exercises the existing SDK, T3 routing, permission, redaction, cancellation, workflow, native MCP, and real CLI RPC checks without model inference. Run `npm run verify` for the complete repository checks.
+Run `npm run verify:subagents` with the locked Pi 1.5.2 development dependencies. Repeat in isolated fixtures for Pi 1.8.0 and 1.10.0 without changing the development pin. The checks exercise SDK sessions, T3 routing, permissions, redaction, cancellation, workflows, native MCP, and real CLI RPC without model inference. Run `npm run verify` for the complete repository checks.
 
-CI derives its single compatibility lane from the exact supported release and verifies 0.26.3 only. Consumer rollout must separately couple an immutable matching tested Pi Tooling pin with exact `@tintinweb/pi-subagents@0.26.3` and prove its non-recursion and fallback policy before any live update.
+CI checks the locked development fixture against the single reviewed version. The RPC checks include persisted child resume after reload and a child extension abort in both foreground and workflow runs. The SDK tests use a T3 bridge fixture, not the T3 UI. Consumer rollout must separately couple an immutable matching tested Pi Tooling pin with exact `@tintinweb/pi-subagents@0.27.0` and prove its non-recursion and fallback policy before any live update.

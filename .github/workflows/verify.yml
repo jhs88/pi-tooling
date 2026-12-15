@@ -49,10 +49,9 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci --ignore-scripts
-      - name: Install exact supported upstream release
+      - name: Check the locked upstream fixture against the reviewed release
         env:
           SUBAGENT_VERSION: ${{ matrix.version }}
-        run:
-          npm install --no-save --package-lock=false --ignore-scripts --no-audit
-          --no-fund "@tintinweb/pi-subagents@$SUBAGENT_VERSION"
+        run: |
+          node -e 'require("node:assert/strict").equal(require("./node_modules/@tintinweb/pi-subagents/package.json").version, process.env.SUBAGENT_VERSION)'
       - run: npm run verify:subagents

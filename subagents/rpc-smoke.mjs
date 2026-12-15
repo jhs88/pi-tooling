@@ -40,6 +40,14 @@ for (const { enabled, workflows, reverse, scenario, compat } of [
   { enabled: false, workflows: false, reverse: false, scenario: "" },
   { enabled: true, workflows: false, reverse: false, scenario: "" },
   { enabled: true, workflows: false, reverse: false, scenario: "MANAGED" },
+  { enabled: true, workflows: false, reverse: false, scenario: "PERSISTED" },
+  { enabled: true, workflows: false, reverse: false, scenario: "CHILD_ABORT" },
+  {
+    enabled: true,
+    workflows: true,
+    reverse: false,
+    scenario: "WORKFLOW_ABORT",
+  },
   {
     enabled: true,
     workflows: false,
@@ -125,6 +133,8 @@ for (const { enabled, workflows, reverse, scenario, compat } of [
     scenario: "REDACT_RESULT_BACKGROUND_ERROR",
   },
 ]) {
+  const persisted = scenario === "PERSISTED";
+  const childGuard = scenario.endsWith("_ABORT");
   const redacted = scenario.startsWith("REDACT_");
   const laneName = enabled
     ? scenario
@@ -159,7 +169,7 @@ for (const { enabled, workflows, reverse, scenario, compat } of [
     JSON.stringify({
       ...(scenario === "MANAGED"
         ? { packages: [packageDir, dirname(adapter)], extensions: [paths[0]] }
-        : { extensions: paths }),
+        : { extensions: childGuard ? paths.slice(1) : paths }),
       skills: [],
       quietStartup: true,
     }),
@@ -172,7 +182,8 @@ for (const { enabled, workflows, reverse, scenario, compat } of [
         : { workflowsEnabled: workflows }),
       reportUsage: true,
       outputTranscript: false,
-      rememberAgents: false,
+      rememberAgents: persisted,
+      ...(persisted || childGuard ? { maxSubagentDepth: 1 } : {}),
       agentMentions: "off",
     }),
   );
@@ -182,9 +193,14 @@ for (const { enabled, workflows, reverse, scenario, compat } of [
     "---\nname: fixture-background\ndescription: Deterministic fixture background child\nrun_in_background: true\n---\nReturn deterministic fixture output.\n",
   );
   await writeFile(
-    join(agentDir, "agents/fixture-workflow.md"),
-    "---\nname: fixture-workflow\ndescription: Deterministic isolated workflow child\nisolated: true\nextensions: false\n---\nReturn deterministic fixture output.\n",
+    join(agentDir, "agents/fixture-isolated.md"),
+    "---\nname: fixture-isolated\ndescription: Deterministic isolated child\nisolated: true\nextensions: false\n---\nReturn deterministic fixture output.\n",
   );
+  if (childGuard)
+    await writeFile(
+      join(agentDir, "agents/fixture-abort.md"),
+      `---\nname: fixture-abort\ndescription: Abort after partial output\nextensions: ${JSON.stringify([join(here, "fixtures/abort-child.ts")])}\n---\nReturn deterministic fixture output.\n`,
+    );
   const env = {
     ...process.env,
     PI_CODING_AGENT_DIR: agentDir,
@@ -212,7 +228,11 @@ for (const { enabled, workflows, reverse, scenario, compat } of [
     [
       "--mode",
       "rpc",
-      "--no-session",
+      ...(persisted
+        ? ["--session-dir", join(lane, "sessions")]
+        : ["--no-session"]),
+      // Only the parent registers the provider. The guard loads in the child.
+      ...(childGuard ? ["--extension", paths[0]] : []),
       "--offline",
       "--no-skills",
       "--no-prompt-templates",
@@ -312,6 +332,13 @@ for (const { enabled, workflows, reverse, scenario, compat } of [
       "original stays active for nested dispatch",
     );
     if (!enabled) assert.equal(discovery.active.includes("subagent"), false);
+    else {
+      const isolation = discovery.all.find((tool) => tool.name === "subagent")
+        .parameters.properties.isolation;
+      assert.equal(isolation.type, "string");
+      assert.deepEqual(isolation.enum, ["off", "worktree"]);
+      assert.equal(isolation.anyOf, undefined);
+    }
     for (const name of enabled
       ? ["subagent_result", "subagent_steer"]
       : ["get_subagent_result", "steer_subagent"])
@@ -343,7 +370,9 @@ for (const { enabled, workflows, reverse, scenario, compat } of [
       send({ type: "abort", id: "cancel" });
     }
     await waitFor((event) => event.type === "agent_end");
-    if (scenario === "WORKFLOW_FANOUT") {
+    if (scenario === "WORKFLOW_FANOUT" || scenario === "WORKFLOW_ABORT") {
+      const fanout = scenario === "WORKFLOW_FANOUT";
+      const count = fanout ? 4 : 1;
       const receipt = events.find(
         (event) =>
           event.type === "tool_execution_end" &&
@@ -362,7 +391,12 @@ for (const { enabled, workflows, reverse, scenario, compat } of [
         notification.message.content,
       );
       assert.ok(final, "upstream notification carries the real script result");
-      assert.deepEqual(JSON.parse(final[1]), { count: 4, allVerified: true });
+      assert.deepEqual(
+        JSON.parse(final[1]),
+        fanout
+          ? { count: 4, allVerified: true }
+          : { result: null, error: "Fixture stream aborted" },
+      );
       await waitFor(
         (event) =>
           event.type === "agent_end" &&
@@ -385,15 +419,15 @@ for (const { enabled, workflows, reverse, scenario, compat } of [
         .at(-1).details;
       assert.equal(
         observed.childStreams,
-        4,
-        "upstream ran four real deterministic children",
+        count,
+        "one real deterministic stream per workflow child",
       );
       assert.equal(
         observed.startedIds.length,
         0,
         "workflow-owned children are not advertised as top-level agents",
       );
-      assert.equal(observed.ownedStarts.length, 4);
+      assert.equal(observed.ownedStarts.length, count);
       for (const owned of observed.ownedStarts) {
         assert.equal(owned.workflowId, taskId);
         assert.equal(owned.parentAgentId, undefined);
@@ -411,7 +445,7 @@ for (const { enabled, workflows, reverse, scenario, compat } of [
         JSON.stringify({
           lane: laneName,
           workflowEngine: "upstream",
-          childStreams: 4,
+          childStreams: observed.childStreams,
           completed: true,
           backend: "deterministic fixture, no inference",
         }),
@@ -440,6 +474,7 @@ for (const { enabled, workflows, reverse, scenario, compat } of [
       [
         "CANCEL",
         "BACKGROUND_CANCEL",
+        "CHILD_ABORT",
         "ERROR",
         "REJECT_BACKGROUND",
         "PERMISSION_ALIAS",
@@ -467,12 +502,19 @@ for (const { enabled, workflows, reverse, scenario, compat } of [
       assert.equal(aliasEnd.isError, false);
       if (name.endsWith("steer") || name === "steer_subagent")
         assert.ok(aliasEnd.result.content[0].text.includes("not running"));
-      if (name.endsWith("result"))
+      if (name.endsWith("result")) {
+        assert.ok(end.result.details.agentId);
+        assert.equal(
+          aliasEnd.result.details.agentId,
+          end.result.details.agentId,
+        );
+        assert.equal(aliasEnd.result.details.status, "completed");
         assert.ok(
           aliasEnd.result.content[0].text.includes(
             "Fixture child verified deterministic output.",
           ),
         );
+      }
       if (name === "subagent_workflow") {
         assert.ok(aliasEnd.result.details.taskId);
         assert.equal(aliasEnd.result.details.results, undefined);
@@ -501,6 +543,24 @@ for (const { enabled, workflows, reverse, scenario, compat } of [
       }
       assert.equal(end.result.details.results[0].finished, true);
       assert.equal(end.result.details.results[0].exitCode, failure ? 1 : 0);
+      if (scenario.includes("CANCEL")) {
+        assert.equal(end.result.details.status, "stopped");
+        assert.equal(end.result.details.results[0].stopReason, "aborted");
+      }
+      if (scenario === "CHILD_ABORT") {
+        const details = end.result.details;
+        assert.equal(details.status, "error");
+        assert.equal(details.results[0].stopReason, "error");
+        assert.equal(details.results[0].errorMessage, "Fixture stream aborted");
+        assert.equal(
+          end.result.content[0].text,
+          "Agent failed: Fixture stream aborted\n\nPartial output before the failure:\nFixture child is inspecting auth.ts.",
+        );
+        assert.deepEqual(
+          details.results[0].messages[0].content,
+          end.result.content,
+        );
+      }
       if (!failure)
         assert.ok(
           end.result.details.results[0].messages[0].content[0].text.includes(
@@ -823,7 +883,7 @@ for (const { enabled, workflows, reverse, scenario, compat } of [
         "one T3 child-card lifecycle",
       );
     }
-    if (enabled && !scenario && !workflows) {
+    if (persisted || (enabled && !scenario && !workflows)) {
       send({
         type: "prompt",
         message: "/subagent-fixture-reload",
@@ -852,7 +912,12 @@ for (const { enabled, workflows, reverse, scenario, compat } of [
       assert.equal(reloaded.active.includes("subagent"), true);
       assert.equal(reloaded.active.includes("Agent"), true);
       const afterReloadOffset = events.length;
-      send({ type: "prompt", message: "SMOKE_PARENT", id: "rerun" });
+      const agentId = end.result.details.agentId;
+      send({
+        type: "prompt",
+        message: persisted ? `SMOKE_PARENT RESUME ${agentId}` : "SMOKE_PARENT",
+        id: "rerun",
+      });
       await waitFor(
         (event) =>
           events.indexOf(event) >= afterReloadOffset &&
@@ -875,6 +940,31 @@ for (const { enabled, workflows, reverse, scenario, compat } of [
         ).length,
         1,
       );
+      if (persisted) {
+        assert.equal(rerunEnd.result.details.agentId, agentId);
+        assert.equal(rerunEnd.result.details.status, "completed");
+        assert.equal(rerunEnd.result.details.results[0].exitCode, 0);
+        const entries = async (file) =>
+          (await readFile(file, "utf8")).trim().split("\n").map(JSON.parse);
+        const { sessionFile, sessionId } = state.data;
+        const records = (await entries(sessionFile)).filter(
+          (entry) =>
+            entry.customType === "subagents:record" &&
+            entry.data.id === agentId,
+        );
+        const latest = records.at(-1).data;
+        assert.equal(latest.status, "completed");
+        const file = latest.sessionFile;
+        assert.equal(dirname(file), join(dirname(sessionFile), sessionId));
+        const childEntries = await entries(file);
+        assert.equal(childEntries[0].parentSession, sessionFile);
+        assert.deepEqual(
+          childEntries
+            .filter((entry) => entry.message?.role === "user")
+            .map((entry) => entry.message.content[0].text),
+          ["SMOKE_CHILD", "SMOKE_CHILD RESUMED"],
+        );
+      }
       send({
         type: "prompt",
         message: "/subagent-fixture-tools",

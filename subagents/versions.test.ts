@@ -8,14 +8,19 @@ import {
   REVIEWED_SUBAGENTS_VERSIONS,
 } from "./versions.ts";
 
-test("only the exact scoped 0.26.3 release is reviewed", () => {
-  assert.deepEqual(REVIEWED_SUBAGENTS_VERSIONS, ["0.26.3"]);
-  assert.equal(isReviewedSubagentsVersion("0.26.3"), true);
+test("only the exact scoped 0.27.0 release is reviewed", () => {
+  assert.deepEqual(REVIEWED_SUBAGENTS_VERSIONS, ["0.27.0"]);
+  assert.equal(isReviewedSubagentsVersion("0.27.0"), true);
   for (const version of [
     undefined,
     "0.24.0",
     "0.26.2",
+    "0.26.3",
     "0.26.4",
+    "0.27.1",
+    "0.28.0",
+    "^0.27.0",
+    "0.27.0-beta.1",
     "^0.26.3",
     "0.26.3-beta.1",
   ])
