@@ -52,7 +52,7 @@ function host({
   modern = true,
   callable = true,
   workflow = true,
-  version = "0.26.3",
+  version = "0.27.0",
   originalsFirst = true,
   collision = "",
   deny = "",
@@ -604,22 +604,23 @@ test("unavailable original executor leaves its declaration visible, other aliase
   }
 });
 
-test("unsupported release withdraws aliases and preserves original tools", () => {
-  const h = host();
-  try {
-    h.handlers.get("session_start")!();
-    assert.equal(h.declared().includes("subagent"), true);
-    writeFileSync(
-      join(h.directory, "package.json"),
-      JSON.stringify({ name: "@tintinweb/pi-subagents", version: "0.23.0" }),
-    );
-    h.handlers.get("before_agent_start")!();
-    assert.deepEqual(h.declared().sort(), Object.keys(TOOL_ALIASES).sort());
-    assert.deepEqual(h.active().sort(), Object.keys(TOOL_ALIASES).sort());
-  } finally {
-    h.close();
-  }
-});
+for (const version of ["0.23.0", "0.26.3", "0.27.1"])
+  test(`unsupported ${version} withdraws aliases and preserves original tools`, () => {
+    const h = host();
+    try {
+      h.handlers.get("session_start")!();
+      assert.equal(h.declared().includes("subagent"), true);
+      writeFileSync(
+        join(h.directory, "package.json"),
+        JSON.stringify({ name: "@tintinweb/pi-subagents", version }),
+      );
+      h.handlers.get("before_agent_start")!();
+      assert.deepEqual(h.declared().sort(), Object.keys(TOOL_ALIASES).sort());
+      assert.deepEqual(h.active().sort(), Object.keys(TOOL_ALIASES).sort());
+    } finally {
+      h.close();
+    }
+  });
 
 test("shutdown cancels foreground wrapper and clears eligibility", async () => {
   const h = host();

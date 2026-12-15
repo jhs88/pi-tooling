@@ -139,11 +139,14 @@ export default function fixtureProvider(pi: ExtensionAPI): void {
               "subagent_steer",
               "subagent_workflow",
             ];
+        const workflowAbort = prompt.includes("WORKFLOW_ABORT");
         const fanoutWorkflow = prompt.includes("WORKFLOW_FANOUT");
+        const childAbort = prompt.includes("CHILD_ABORT");
+        const resume = /^SMOKE_PARENT RESUME (\S+)$/.exec(prompt)?.[1];
         const t3Native = prompt.includes("T3_NATIVE");
         const callCount = prompt?.includes("NO_CALLS")
           ? 0
-          : fanoutWorkflow || t3Native
+          : fanoutWorkflow || workflowAbort || t3Native || childAbort || resume
             ? 1
             : prompt?.includes("REJECT_BACKGROUND") ||
                 prompt?.includes("ERROR") ||
@@ -182,32 +185,31 @@ export default function fixtureProvider(pi: ExtensionAPI): void {
             ? parentDeclarations.includes("subagent")
               ? "subagent"
               : "mcp__t3-code__delegate_task"
-            : fanoutWorkflow
+            : fanoutWorkflow || workflowAbort
               ? "subagent_workflow"
               : names[completed.length];
           const firstDetails: unknown = completed[0]?.details;
-          // Joined get_subagent_result returns its identity in processed text,
-          // not details. Use only parent-visible output, never fixture registry.
-          const firstText =
-            completed[0]?.content
-              .filter((item) => item.type === "text")
-              .map((item) => item.text)
-              .join("\n") ?? "";
+          // Use the pipeline-returned ID, never receipt text or a private record.
           const childId =
             firstDetails &&
             typeof firstDetails === "object" &&
             "agentId" in firstDetails &&
             typeof firstDetails.agentId === "string"
               ? firstDetails.agentId
-              : (/^Agent: ([^\n]+)/.exec(firstText)?.[1] ?? "");
+              : "";
           const argumentsByStep: ToolCall["arguments"][] = [
             {
-              subagent_type: prompt.includes("BACKGROUND")
-                ? "fixture-background"
-                : "general-purpose",
-              prompt: `SMOKE_CHILD${prompt.includes("ERROR") ? " ERROR" : ""}${prompt.includes("REDACT_") ? " REDACTION_TEST" : ""}`,
+              ...(resume ? { resume } : {}),
+              subagent_type: childAbort
+                ? "fixture-abort"
+                : prompt.includes("PERSISTED") || resume
+                  ? "fixture-isolated"
+                  : prompt.includes("BACKGROUND")
+                    ? "fixture-background"
+                    : "general-purpose",
+              prompt: `SMOKE_CHILD${resume ? " RESUMED" : ""}${prompt.includes("ERROR") ? " ERROR" : ""}${prompt.includes("REDACT_") ? " REDACTION_TEST" : ""}`,
               description: "Deterministic fixture child",
-              isolated: true,
+              isolated: !childAbort,
               run_in_background: prompt.includes("REJECT_BACKGROUND"),
             },
             { agent_id: childId, wait: true, verbose: true },
@@ -238,9 +240,14 @@ export default function fixtureProvider(pi: ExtensionAPI): void {
                   }
                 : fanoutWorkflow
                   ? {
-                      script: `export const meta = { name: "fixture-fanout", description: "Four real upstream workflow children" }; const outputs = await parallel([0,1,2,3].map(i => () => agent("SMOKE_CHILD", { agentType: "fixture-workflow", label: "child-" + i }))); return { count: outputs.length, allVerified: outputs.every(text => typeof text === "string" && text.includes("verified deterministic output")) };`,
+                      script: `export const meta = { name: "fixture-fanout", description: "Four real upstream workflow children" }; const outputs = await parallel([0,1,2,3].map(i => () => agent("SMOKE_CHILD", { agentType: "fixture-isolated", label: "child-" + i }))); return { count: outputs.length, allVerified: outputs.every(text => typeof text === "string" && text.includes("verified deterministic output")) };`,
                     }
-                  : argumentsByStep[completed.length],
+                  : workflowAbort
+                    ? {
+                        script:
+                          'export const meta = { name: "fixture-abort", description: "Child guard abort" }; const result = await agent("SMOKE_CHILD", { agentType: "fixture-abort", label: "guard" }); return { result, error: agentError("guard") };',
+                      }
+                    : argumentsByStep[completed.length],
           };
           message.content.push(call);
           message.stopReason = "toolUse";
@@ -272,6 +279,7 @@ export default function fixtureProvider(pi: ExtensionAPI): void {
             await delay(!isParent && t3Native ? 4000 : 120);
             if (options?.signal?.aborted) {
               message.stopReason = "aborted";
+              message.errorMessage = "Fixture stream aborted";
               break;
             }
             text.text += delta;
